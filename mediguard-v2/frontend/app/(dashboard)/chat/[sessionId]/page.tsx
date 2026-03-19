@@ -2,7 +2,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { getToken } from '@/lib/supabase/client';
-import { streamChat, streamFileUpload, approveHITL, getMessages, submitFeedback, getDoctorSummary } from '@/lib/api/chat';
+import {
+  streamChat, streamFileUpload, approveHITL, getMessages,
+  submitFeedback, getDoctorSummary, downloadSummaryAsPDF, downloadSummaryAsWord,
+} from '@/lib/api/chat';
 import { useChatStore } from '@/lib/stores/chatStore';
 import { useSessionStore } from '@/lib/stores/sessionStore';
 import { useLangStore } from '@/lib/stores/langStore';
@@ -10,7 +13,7 @@ import { Message } from '@/lib/types/chat';
 import {
   Send, AlertTriangle, Shield, ThumbsUp, ThumbsDown,
   Loader2, Zap, Paperclip, FileText, Mic, MicOff,
-  ClipboardList, X,
+  ClipboardList, X, Download,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -35,7 +38,7 @@ export default function ChatSessionPage() {
     handleAgentEvent, startStreaming, resetChat, clearHITL,
   } = useChatStore();
 
-  const { sessions, addSession, updateSessionTitle, activeSessionId } = useSessionStore();
+  const { sessions, addSession, updateSessionTitle } = useSessionStore();
   const { t, lang } = useLangStore();
 
   const scroll = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -68,12 +71,10 @@ export default function ChatSessionPage() {
     }
   }, [input]);
 
-  // When this session becomes active but is not yet in the store, add it
   useEffect(() => {
     if (!sessionId) return;
     const exists = sessions.find(s => s.id === sessionId);
     if (!exists) {
-      // Add a placeholder so it shows in sidebar immediately
       addSession({
         id: sessionId,
         user_id: '',
@@ -206,6 +207,7 @@ export default function ChatSessionPage() {
   return (
     <div className="flex flex-col h-full overflow-hidden relative">
 
+      {/* Status Bar */}
       {(tokensUsed > 0 || isStreaming) && (
         <div
           className="flex items-center gap-4 px-4 py-1.5 text-xs border-b flex-shrink-0"
@@ -226,6 +228,7 @@ export default function ChatSessionPage() {
         </div>
       )}
 
+      {/* Emergency Banner */}
       {emergencyDetected && (
         <div
           className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0"
@@ -239,6 +242,7 @@ export default function ChatSessionPage() {
         </div>
       )}
 
+      {/* HITL Panel */}
       {hitlRequired && (
         <div
           className="flex items-center justify-between gap-4 px-4 py-3 border-b flex-shrink-0"
@@ -250,13 +254,21 @@ export default function ChatSessionPage() {
           </div>
           <div className="flex gap-2 flex-shrink-0">
             <button
-              onClick={async () => { const tk = await getToken(); if (tk) await approveHITL(sessionId, true, tk); clearHITL(); }}
+              onClick={async () => {
+                const tk = await getToken();
+                if (tk) await approveHITL(sessionId, true, tk);
+                clearHITL();
+              }}
               className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-medium rounded-lg transition-colors"
             >
               {t('approve')}
             </button>
             <button
-              onClick={async () => { const tk = await getToken(); if (tk) await approveHITL(sessionId, false, tk); clearHITL(); }}
+              onClick={async () => {
+                const tk = await getToken();
+                if (tk) await approveHITL(sessionId, false, tk);
+                clearHITL();
+              }}
               className="px-3 py-1.5 border text-gray-300 text-xs rounded-lg transition-colors hover:bg-white/5"
               style={{ borderColor: 'var(--border)' }}
             >
@@ -266,6 +278,7 @@ export default function ChatSessionPage() {
         </div>
       )}
 
+      {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 py-6 space-y-4">
 
         {loading && (
@@ -294,7 +307,11 @@ export default function ChatSessionPage() {
                   key={q}
                   onClick={() => setInput(q)}
                   className="p-2.5 text-left text-xs rounded-xl transition-all hover:text-white"
-                  style={{ color: 'var(--text-muted)', border: '1px solid var(--border)', background: 'var(--surface)' }}
+                  style={{
+                    color: 'var(--text-muted)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface)',
+                  }}
                 >
                   {q}
                 </button>
@@ -375,6 +392,7 @@ export default function ChatSessionPage() {
           </div>
         ))}
 
+        {/* Streaming bubble */}
         {isStreaming && streamingContent && (
           <div className="flex justify-start animate-slide-up">
             <div className="message-assistant px-4 py-3" style={{ maxWidth: '72%' }}>
@@ -396,6 +414,7 @@ export default function ChatSessionPage() {
           </div>
         )}
 
+        {/* Typing dots */}
         {isStreaming && !streamingContent && (
           <div className="flex justify-start">
             <div className="message-assistant px-4 py-3">
@@ -415,6 +434,7 @@ export default function ChatSessionPage() {
         <div ref={messagesEndRef} />
       </div>
 
+      {/* File preview */}
       {uploadFile && (
         <div
           className="mx-4 mb-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0"
@@ -425,11 +445,15 @@ export default function ChatSessionPage() {
             {uploadFile.name}
           </span>
           <button onClick={() => setUploadFile(null)}>
-            <X className="w-3.5 h-3.5 hover:text-red-400 transition-colors" style={{ color: 'var(--text-muted)' }} />
+            <X
+              className="w-3.5 h-3.5 hover:text-red-400 transition-colors"
+              style={{ color: 'var(--text-muted)' }}
+            />
           </button>
         </div>
       )}
 
+      {/* Input */}
       <div className="px-4 pb-4 pt-2 flex-shrink-0">
         <div className="flex items-end gap-2 p-3 rounded-2xl input-area">
           <input
@@ -478,7 +502,10 @@ export default function ChatSessionPage() {
             className="p-2 rounded-xl text-white transition-all hover:scale-105 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
             style={{ background: 'linear-gradient(135deg, #4f46e5, #6366f1)' }}
           >
-            {isStreaming ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            {isStreaming
+              ? <Loader2 className="w-4 h-4 animate-spin" />
+              : <Send className="w-4 h-4" />
+            }
           </button>
         </div>
 
@@ -498,6 +525,7 @@ export default function ChatSessionPage() {
         </div>
       </div>
 
+      {/* Doctor Summary Modal */}
       {summaryOpen && (
         <div
           className="absolute inset-0 flex items-center justify-center z-50 p-4"
@@ -505,10 +533,19 @@ export default function ChatSessionPage() {
         >
           <div
             className="w-full max-w-lg rounded-2xl p-6 animate-slide-up"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', maxHeight: '80vh', overflowY: 'auto' }}
+            style={{
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              maxHeight: '80vh',
+              overflowY: 'auto',
+            }}
           >
+            {/* Modal Header */}
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold flex items-center gap-2" style={{ color: 'var(--text)' }}>
+              <h3
+                className="font-semibold flex items-center gap-2"
+                style={{ color: 'var(--text)' }}
+              >
                 <ClipboardList className="w-4 h-4 text-indigo-400" />
                 {t('doctorSummary')}
               </h3>
@@ -516,18 +553,59 @@ export default function ChatSessionPage() {
                 <X className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
               </button>
             </div>
-            {summaryLoading
-              ? <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 text-indigo-400 animate-spin" /></div>
-              : <pre className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: 'var(--text)', fontFamily: 'inherit' }}>{summary}</pre>
-            }
-            {!summaryLoading && summary && (
-              <button
-                onClick={() => { navigator.clipboard.writeText(summary); toast.success('Copied!'); }}
-                className="mt-4 w-full py-2 rounded-xl text-sm font-medium text-white transition-all hover:opacity-90"
-                style={{ background: 'linear-gradient(135deg, #4f46e5, #6366f1)' }}
+
+            {/* Summary Content */}
+            {summaryLoading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
+              </div>
+            ) : (
+              <pre
+                className="text-sm leading-relaxed whitespace-pre-wrap mb-6"
+                style={{ color: 'var(--text)', fontFamily: 'inherit' }}
               >
-                Copy to clipboard
-              </button>
+                {summary}
+              </pre>
+            )}
+
+            {/* Action Buttons */}
+            {!summaryLoading && summary && (
+              <div className="space-y-2">
+
+                {/* Download as PDF */}
+                <button
+                  onClick={() => downloadSummaryAsPDF(summary, sessionId)}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold text-white transition-all hover:opacity-90 flex items-center justify-center gap-2"
+                  style={{ background: 'linear-gradient(135deg, #dc2626, #ef4444)' }}
+                >
+                  <Download className="w-4 h-4" />
+                  Download as PDF
+                </button>
+
+                {/* Download as Word */}
+                <button
+                  onClick={() => downloadSummaryAsWord(summary, sessionId)}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold text-white transition-all hover:opacity-90 flex items-center justify-center gap-2"
+                  style={{ background: 'linear-gradient(135deg, #1d4ed8, #3b82f6)' }}
+                >
+                  <Download className="w-4 h-4" />
+                  Download as Word (.doc)
+                </button>
+
+                {/* Copy to clipboard */}
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(summary);
+                    toast.success('Copied to clipboard!');
+                  }}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold transition-all hover:bg-white/[0.07] flex items-center justify-center gap-2"
+                  style={{ border: '1px solid var(--border)', color: 'var(--text-muted)' }}
+                >
+                  <ClipboardList className="w-4 h-4" />
+                  Copy to clipboard
+                </button>
+
+              </div>
             )}
           </div>
         </div>

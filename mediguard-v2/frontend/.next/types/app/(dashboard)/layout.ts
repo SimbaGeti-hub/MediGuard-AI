@@ -1,4 +1,4 @@
-// File: C:\Users\GROUNDBREAKER\Downloads\mediguard-v2\mediguard-v2\frontend\app\(dashboard)\layout.tsx
+// File: C:\Users\GROUNDBREAKER\Desktop\sigeti-AE.3.5\mediguard-v2\frontend\app\(dashboard)\layout.tsx
 import * as entry from '../../../../app/(dashboard)/layout.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 
